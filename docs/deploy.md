@@ -211,9 +211,7 @@ of the time.
 
 Use this for a release that cannot roll out, and for the first release with `docker/rollout.txt`. The service is
 down from the stop until the new container is healthy. Read the release's entry in `CHANGELOG.md`
-first. When it says that `docker-compose.yml` changed, copy the release's file over the host's copy,
-and add any new line of `.env.example` to `.env`. Then, in the directory with `docker-compose.yml`
-and `.env`:
+first. In the directory with `docker-compose.yml` and `.env`:
 
 ```bash
 NEW=X.Y.Z
@@ -224,6 +222,18 @@ docker pull "ghcr.io/shlomiporush/auth-master:$NEW" &&
 ```
 
 The pull comes first, so a version that cannot be pulled changes nothing.
+
+When the entry says that `docker-compose.yml` changed, replace the file only after the stack that
+the old file started is stopped, because the new file can name the project differently and would
+then leave the old containers running:
+
+1. Move every setting that you set as a shell or stack variable (in a tool such as Portainer)
+   instead of in `.env` into `.env`: the file reads the secrets and settings from `.env` only.
+2. Pull the new image, then stop the old stack with the old file: `docker compose down`. It keeps
+   `./data`; admins sign in again afterwards, because sessions are in the bundled Redis.
+3. Copy the release's `docker-compose.yml` over the host's copy, add the new lines of
+   `.env.example` to `.env`, and set `VERSION` to the new release.
+4. Start it: `docker compose up -d --wait --wait-timeout 300`.
 
 ## A release that stopped half way
 

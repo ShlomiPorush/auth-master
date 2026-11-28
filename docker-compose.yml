@@ -19,7 +19,8 @@ services:
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
-    command: ["sh", "-c", "[ -n \"$$REDIS_PASSWORD\" ] || { echo 'REDIS_PASSWORD is not set in .env' >&2; exit 1; }; exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    # The image's entrypoint drops root privileges when it starts redis-server.
+    command: ["sh", "-c", "[ -n \"$$REDIS_PASSWORD\" ] || { echo 'REDIS_PASSWORD is not set in .env' >&2; exit 1; }; exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\""]
     networks:
       - internal
     healthcheck:

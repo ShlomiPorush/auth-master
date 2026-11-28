@@ -40,17 +40,21 @@ def resolved(tmp_path_factory: pytest.TempPathFactory) -> dict:
         pytest.skip("needs the Docker CLI with the compose plugin")
     project = tmp_path_factory.mktemp("compose")
     shutil.copy(COMPOSE, project / "docker-compose.yml")
-    (project / ".env").write_text("", encoding="utf-8")
     password = secrets.token_hex(32)
+    session_secret = secrets.token_hex(32)
+    (project / ".env").write_text(
+        f"VERSION={VERSION}\nDOMAIN={DOMAIN}\nREDIS_PASSWORD={password}\nSESSION_SECRET={session_secret}\n",
+        encoding="utf-8",
+    )
     result = subprocess.run(
         ["docker", "compose", "config", "--format", "json"],
-        cwd=project, env={**_docker_env(), "VERSION": VERSION, "DOMAIN": DOMAIN, "REDIS_PASSWORD": password},
-        capture_output=True, text=True, timeout=120,
+        cwd=project, env=_docker_env(), capture_output=True, text=True, timeout=120,
     )
     if result.returncode != 0:
-        pytest.fail(f"docker compose config failed: {result.stderr.replace(password, '<redacted>')}", pytrace=False)
+        stderr = result.stderr.replace(password, "<redacted>").replace(session_secret, "<redacted>")
+        pytest.fail(f"docker compose config failed: {stderr}", pytrace=False)
     config = json.loads(result.stdout)
-    config["test_redis_password"] = password
+    config["test_values"] = {"REDIS_PASSWORD": password, "SESSION_SECRET": session_secret}
     return config
 
 
@@ -96,17 +100,23 @@ def test_traefik_routes_the_domain(resolved):
     assert resolved["networks"]["traefik"]["external"] is True
 
 
-def test_only_the_bundled_redis_url_is_set_by_the_file(resolved):
-    password = resolved["test_redis_password"]
-    assert resolved["services"]["auth-service"]["environment"] == {
-        "REDIS_DEFAULT_URL": f"redis://:{password}@redis:6379"
-    }
+def test_the_service_reads_env_and_gets_the_bundled_redis_url(resolved):
+    values = resolved["test_values"]
+    environment = resolved["services"]["auth-service"]["environment"]
+    assert environment["REDIS_DEFAULT_URL"] == f"redis://:{values['REDIS_PASSWORD']}@redis:6379"
+    assert environment["SESSION_SECRET"] == values["SESSION_SECRET"]
 
 
-def test_redis_keeps_its_health_check(resolved):
-    assert "healthcheck" in resolved["services"]["redis"]
+def test_redis_needs_its_password_and_drops_root_through_its_entrypoint(resolved):
+    redis = resolved["services"]["redis"]
+    assert "healthcheck" in redis
+    assert redis["environment"]["REDIS_PASSWORD"] == resolved["test_values"]["REDIS_PASSWORD"]
+    script = redis["command"][-1]
+    assert '[ -n "$$REDIS_PASSWORD" ] ||' in script
+    assert 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD"' in script
 
 
 def test_interpolation_is_limited_to_bare_deployment_values_and_secrets():
     text = COMPOSE.read_text(encoding="utf-8")
     assert set(re.findall(r"(?<!\$)\$\{([^}]*)\}", text)) == {"VERSION", "DOMAIN", "REDIS_PASSWORD"}
+    assert re.findall(r"(?<!\$)\$[A-Za-z_]", text) == []

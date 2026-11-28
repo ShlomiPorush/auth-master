@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.6.0] - 2026-11-28
 
-Update by hand: `docker-compose.yml` changed. Copy the new file to the host, add `VERSION`,
-`DOMAIN` and `FORWARDED_ALLOW_IPS` to `.env` as `.env.example` shows, then follow "Update by
-hand" in `docs/deploy.md`. Later releases can roll out without downtime.
+Update by hand: `docker-compose.yml` changed and must be copied to the host. Follow "Update by
+hand" in `docs/deploy.md`, the steps for a changed `docker-compose.yml`: move any secret or
+setting kept as a shell or stack variable into `.env`, stop the old stack with the old file, copy
+the new file, add `VERSION`, `DOMAIN` and `FORWARDED_ALLOW_IPS` to `.env` as `.env.example`
+shows, and start it. Later releases can roll out without downtime.
 
 ### Added
 
@@ -34,8 +36,8 @@ hand" in `docs/deploy.md`. Later releases can roll out without downtime.
   health check of its own (the image's applies), gives the service 30 seconds to stop, and runs
   `ghcr.io/shlomiporush/auth-master:${VERSION}`. `.env` needs `VERSION`, `DOMAIN` and
   `FORWARDED_ALLOW_IPS`. It no longer passes `COOKIE_SECURE` and `FORWARDED_ALLOW_IPS` as
-  stack variables; set them in `.env`. First-time setup runs in a one-off container on the host's
-  loopback address (README, "First Run").
+  stack variables; set them in `.env`. First-time setup runs in a one-off container on the project's
+  private network only, reached through an SSH tunnel (README, "First Run").
 - The image's health check runs every 10 seconds instead of 30, and fails while `/tmp/drain`
   exists. A Compose `healthcheck` on the service replaces it and with it the drain.
 - A version tag publishes its image only after every check of the Tests workflow passed, and

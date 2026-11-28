@@ -93,4 +93,4 @@ finally {
 }
 
 Write-Output "Created .env with new random values for: $($names -join ' ')"
-Write-Output 'Add optional settings from .env.example if you need them, then run: docker compose up -d'
+Write-Output 'Add VERSION, DOMAIN and FORWARDED_ALLOW_IPS from .env.example, then follow "First Run" in README.md.'

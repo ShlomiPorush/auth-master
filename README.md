@@ -29,16 +29,19 @@ The bundled `docker-compose.yml` runs the service behind Traefik on the external
    - Windows: `pwsh tools/generate-env.ps1`
 
    The script writes `SESSION_SECRET`, `APP_ENCRYPTION_KEY` and `REDIS_PASSWORD`, makes the file readable by you only, and never replaces an existing `.env`. Keep the file private and out of version control. Then add `VERSION`, `DOMAIN` and `FORWARDED_ALLOW_IPS` as [.env.example](.env.example) shows; optional settings are listed there too.
-2. Complete setup before Traefik routes the service. The service starts with no accounts, and the first person who completes setup becomes the admin, so run setup in a one-off container that Traefik does not route and that listens only on the host's loopback address:
+2. Complete setup before Traefik routes the service. The service starts with no accounts, and the first person who completes setup becomes the admin, so run setup in a one-off container that is only on the project's private network, with no published port, and print its address there:
 
    ```sh
    docker compose up -d redis
-   docker compose run --rm --publish 127.0.0.1:8080:8080 --label traefik.enable=false auth-service
+   (set -a; . ./.env; docker run -d --rm --name auth-master-setup --network auth-master_internal \
+     --env-file .env -e REDIS_DEFAULT_URL="redis://:${REDIS_PASSWORD}@redis:6379" \
+     -v "$PWD/data:/app/data" "ghcr.io/shlomiporush/auth-master:${VERSION}")
+   docker inspect -f '{{(index .NetworkSettings.Networks "auth-master_internal").IPAddress}}' auth-master-setup
    ```
 
-   On a server, reach it from your machine through an SSH tunnel: `ssh -L 8080:127.0.0.1:8080 <server>`.
+   From your machine, open an SSH tunnel to that address on the server: `ssh -L 8080:<address>:8080 <server>`. On Docker Desktop, where container addresses cannot be reached, add `-p 127.0.0.1:8080:8080` to the `docker run` line instead.
 3. Open `http://localhost:8080`. You are redirected to the setup wizard. Choose where the service keeps its data: the SQLite file (nothing else to set up) or a PostgreSQL server. See [Database connection](#database-connection)
-4. Create your admin account and set up MFA (TOTP). Then stop the one-off container with Ctrl+C, and start the stack: `docker compose up -d`
+4. Create your admin account and set up MFA (TOTP). Then stop the one-off container, `docker stop auth-master-setup`, and start the stack: `docker compose up -d`
 5. Open `https://<DOMAIN>`, log in, and start managing tokens and zones. The time zone, log retention, the Secure cookie, the rate limit, and the database and Redis connections are on the Settings page.
 
 The service refuses to start while a required secret is missing, empty, or has a value that was ever published in this repository, and its log names each setting and how to fix it.
@@ -144,8 +147,8 @@ does not change that.
   and use the proxy's `https://` address. Callers on the same Docker network can use
   `http://auth-service:8080`.
 - Do not publish plain HTTP port 8080 to networks you do not trust. The bundled file
-  publishes none; the one-off setup container in "First Run" publishes it on the host's
-  loopback address only.
+  publishes none, and neither does the one-off setup container in "First Run" (on Docker
+  Desktop, only on the desktop's loopback address).
 - Behind HTTPS, turn on **Secure session cookie** on the Settings page (or set
   `COOKIE_SECURE=true`, which locks the field), so browsers send the session cookie
   over HTTPS only, and set `FORWARDED_ALLOW_IPS` to the proxy's address or network,
@@ -532,8 +535,8 @@ environment the containers were created with, so a changed or removed variable h
 - **`DATABASE_URL`:** keeps working as before, and the Settings page shows the connection
   locked. To manage the connection on the Settings page instead, remove `DATABASE_URL`, stop the
   service (`docker compose stop auth-service`), and open setup in the one-off container of "First
-  Run", step 2, which other machines cannot reach: when you enter the same database it finds the
-  existing installation and leads to sign-in. Then stop it and run `docker compose up -d`.
+  Run", step 2, which only the private network reaches: when you enter the same database it
+  finds the existing installation and leads to sign-in. Then stop it and run `docker compose up -d`.
 - **Data directory:** the service must be able to write to `data/`, also when `DATABASE_URL` is
   set: each process registers itself there, so that changing the database can make sure no
   other process still uses the old one. A process that cannot write there does not start. The
