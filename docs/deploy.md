@@ -39,9 +39,8 @@ and the running release is not older than its `auth-master.rollout-from`. Going 
 release is always an update by hand: the running release may have changed data that the older one
 cannot use. Otherwise, update it by hand (see
 [Update by hand](#update-by-hand)). docker rollout does not read these labels: compare them before a
-rollout, or let a deployment tool do it. The host's own `docker-compose.yml` is never compared with
-the label: a changed hash means the release changed the example file, so the host's file may need the
-same change.
+rollout, or let a deployment tool do it. A changed hash means the release changed the tracked
+`docker-compose.yml`: copy the new file to the host as part of the update by hand.
 
 To compare them, in the directory with `docker-compose.yml`:
 
@@ -95,79 +94,26 @@ and with `git push --delete origin vX.Y.Z`), then publish a corrected release un
 
 ## What the host needs
 
-The host keeps its own `docker-compose.yml` and `.env`. They are never compared with the repository's
-files. For a rollout of the service `auth-service`:
+The tracked `docker-compose.yml` is the host's file. It is never compared with the host's copy, so
+copy it as it is:
 
-- `name: auth-master` at the top of `docker-compose.yml`.
-- `image: ghcr.io/shlomiporush/auth-master:${VERSION}` on `auth-service`.
-- `.env` has exactly one `VERSION=X.Y.Z` line. A rollout changes only that line. Do not also set
-  `VERSION` in the shell environment: Compose prefers it to `.env`.
-- `auth-service` has no `container_name`, no `ports`, no `network_mode: host`, no `build`, and one
-  replica, because a rollout runs two containers of it at once.
-- No `pull_policy: always` on `auth-service`.
-- A reverse proxy reaches the service on a shared network and routes only to healthy containers, for
-  example Traefik with its Docker provider. Set `FORWARDED_ALLOW_IPS` to the proxy's address (see
-  "Behind a reverse proxy" in the README).
-- Both containers use the same `./data` directory and the same `.env`, so they share the database
-  configuration and the secrets.
-- No `healthcheck` on `auth-service`: one there replaces the image's, which carries the drain. The
-  tracked example `docker-compose.yml` defines one; leave it out of the host's file.
-- `stop_grace_period: 30s` on `auth-service`, so a request still running when the old container
-  stops has time to finish.
+1. Copy `docker-compose.yml`, `.env.example` and `tools/generate-env.sh` (or `tools/generate-env.ps1`
+   on Windows) into one directory on the host.
+2. In that directory, create `.env` with new random secrets: `sh tools/generate-env.sh`. It never
+   replaces an existing `.env`.
+3. Add the deployment lines that `.env.example` shows: `VERSION` (the release to run), `DOMAIN` (the
+   host name Traefik routes) and `FORWARDED_ALLOW_IPS` (the subnet of the `traefik` network).
+4. For a new installation, follow "First Run" in the README, which completes setup before Traefik
+   routes the service. For an existing one, follow [Update by hand](#update-by-hand).
 
-An example, with Traefik on an external network named `proxy`:
+The file expects Traefik with its Docker provider, an external Docker network named `traefik`, an
+entrypoint named `https` with TLS, and a middleware named `default` from Traefik's file provider.
+Traefik routes only to healthy containers, which the drain relies on.
 
-```yaml
-name: auth-master
-
-services:
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: redis-server --requirepass ${REDIS_PASSWORD}
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  auth-service:
-    image: ghcr.io/shlomiporush/auth-master:${VERSION}
-    restart: unless-stopped
-    stop_grace_period: 30s
-    env_file:
-      - .env
-    environment:
-      REDIS_DEFAULT_URL: redis://:${REDIS_PASSWORD}@redis:6379
-    volumes:
-      - ./data:/app/data
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks:
-      - internal
-      - proxy
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: proxy
-      traefik.http.routers.auth-master.rule: Host(`auth.example.com`)
-      traefik.http.services.auth-master.loadbalancer.server.port: "8080"
-
-networks:
-  internal:
-  proxy:
-    external: true
-```
-
-`.env` holds the secrets that `tools/generate-env.sh` or `tools/generate-env.ps1` creates, the
-`VERSION` line, and the proxy's address:
-
-```dotenv
-VERSION=X.Y.Z
-FORWARDED_ALLOW_IPS=<the proxy's address>
-```
+`.env` keeps exactly one `VERSION=X.Y.Z` line: a rollout changes only that line. Do not also set
+`VERSION` in the shell environment, because Compose prefers it to `.env`. Both containers of a
+rollout use the same `./data` directory and the same `.env`, so they share the database
+configuration and the secrets.
 
 ## Roll out a release
 
@@ -265,8 +211,9 @@ of the time.
 
 Use this for a release that cannot roll out, and for the first release with `docker/rollout.txt`. The service is
 down from the stop until the new container is healthy. Read the release's entry in `CHANGELOG.md`
-first, and apply any change to `docker-compose.yml` to the host's file. Then, in the directory with
-`docker-compose.yml` and `.env`:
+first. When it says that `docker-compose.yml` changed, copy the release's file over the host's copy,
+and add any new line of `.env.example` to `.env`. Then, in the directory with `docker-compose.yml`
+and `.env`:
 
 ```bash
 NEW=X.Y.Z
