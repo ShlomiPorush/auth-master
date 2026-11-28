@@ -22,15 +22,29 @@ See [docker-compose.yml](docker-compose.yml)
 
 ### First Run
 
+The bundled `docker-compose.yml` runs the service behind Traefik on the external `traefik` network, at the host name `DOMAIN`, with no published port. `docs/deploy.md` says what it expects from the host.
+
 1. Create `.env` with new random secrets, in the directory that holds `docker-compose.yml`:
    - Linux or macOS: `sh tools/generate-env.sh`
    - Windows: `pwsh tools/generate-env.ps1`
 
-   The script writes `SESSION_SECRET`, `APP_ENCRYPTION_KEY` and `REDIS_PASSWORD`, makes the file readable by you only, and never replaces an existing `.env`. Keep the file private and out of version control. Optional settings are listed in [.env.example](.env.example).
-2. Start the containers: `docker compose up -d`
+   The script writes `SESSION_SECRET`, `APP_ENCRYPTION_KEY` and `REDIS_PASSWORD`, makes the file readable by you only, and never replaces an existing `.env`. Keep the file private and out of version control. Then add `VERSION`, `DOMAIN` and `FORWARDED_ALLOW_IPS` as [.env.example](.env.example) shows; optional settings are listed there too.
+2. Complete setup before Traefik routes the service. The service starts with no accounts, and the first person who completes setup becomes the admin, so run setup in a one-off container that is only on the project's private network, with no published port, and print its address there:
+
+   ```sh
+   docker compose -f docker-compose.yml -f - run -d --rm --name auth-master-setup auth-service <<'EOF'
+   services:
+     auth-service:
+       networks: !override [internal]
+       labels: !reset {}
+   EOF
+   docker inspect -f '{{(index .NetworkSettings.Networks "auth-master_internal").IPAddress}}' auth-master-setup
+   ```
+
+   In PowerShell, pipe the same four YAML lines into the command instead: `@'` on the line before them, `'@ | docker compose -f docker-compose.yml -f - run -d --rm --name auth-master-setup auth-service` after them. If you use override files, add each with `-f` before `-f -`. From your machine, open an SSH tunnel to the printed address on the server: `ssh -L 8080:<address>:8080 <server>`. On Docker Desktop, where container addresses cannot be reached, add `--publish 127.0.0.1:8080:8080` after `run` instead.
 3. Open `http://localhost:8080`. You are redirected to the setup wizard. Choose where the service keeps its data: the SQLite file (nothing else to set up) or a PostgreSQL server. See [Database connection](#database-connection)
-4. Create your admin account and set up MFA (TOTP). The service starts with no accounts, and the first person who completes this setup becomes the admin, so complete it before the service can be reached from other machines
-5. Log in and start managing tokens and zones. The time zone, log retention, the Secure cookie, the rate limit, and the database and Redis connections are on the Settings page.
+4. Create your admin account and set up MFA (TOTP). Then stop the one-off container, `docker stop auth-master-setup`, and start the stack: `docker compose up -d`
+5. Open `https://<DOMAIN>`, log in, and start managing tokens and zones. The time zone, log retention, the Secure cookie, the rate limit, and the database and Redis connections are on the Settings page.
 
 The service refuses to start while a required secret is missing, empty, or has a value that was ever published in this repository, and its log names each setting and how to fix it.
 
@@ -123,8 +137,9 @@ shorter retention already deleted, instead of showing them as zero.
 
 ### Remote access and HTTPS
 
-The service speaks plain HTTP on port 8080, and the bundled compose file publishes
-that port on every interface of the host. Over plain HTTP, the admin password, the
+The service speaks plain HTTP on port 8080. The bundled compose file publishes no port:
+Traefik reaches the service on the `traefik` network and serves it over HTTPS. Over plain
+HTTP, the admin password, the
 session cookie, the MFA setup secret, tokens and API keys cross the network
 unencrypted, and anyone on the path can read them. The Secure session cookie setting
 does not change that.
@@ -133,27 +148,19 @@ does not change that.
   alike, put an HTTPS reverse proxy such as Traefik, Caddy or nginx in front of it,
   and use the proxy's `https://` address. Callers on the same Docker network can use
   `http://auth-service:8080`.
-- Do not expose plain HTTP port 8080 to networks you do not trust. Allow it only from
-  the proxy, with a host firewall, or remove the published port when the proxy runs
-  on the same Docker network: in an override file, `ports: !reset []` removes it
-  (`ports: []` does not, because Compose merges port lists).
+- Do not publish plain HTTP port 8080 to networks you do not trust. The bundled file
+  publishes none, and neither does the one-off setup container in "First Run" (on Docker
+  Desktop, only on the desktop's loopback address).
 - Behind HTTPS, turn on **Secure session cookie** on the Settings page (or set
   `COOKIE_SECURE=true`, which locks the field), so browsers send the session cookie
   over HTTPS only, and set `FORWARDED_ALLOW_IPS` to the proxy's address or network,
   as described below.
 
-The bundled compose file passes `COOKIE_SECURE` and `FORWARDED_ALLOW_IPS` to the
-container, so they work when set in `.env` or as stack variables in a tool such as
-Portainer. Docker Compose takes them from the shell or stack variables first, then
-from the `.env` file of the project directory, or from the files given with
-`--env-file` instead of it, and the result wins over `env_file: .env`. If you start
-the stack with `--env-file` and keep these two values only in `.env`, move them to
-your env file, or add `--env-file .env` before your other `--env-file` options: a
-later file wins, so your own file keeps its values, secrets included. When
-`FORWARDED_ALLOW_IPS` is not set at all, the compose file passes uvicorn's default
-`127.0.0.1,::1`; an empty value is passed as it is. When `COOKIE_SECURE` is not set,
-the compose file passes it empty, which the service reads as not set: the field on the
-Settings page is not locked and its saved value applies.
+Set `COOKIE_SECURE` and `FORWARDED_ALLOW_IPS` in `.env`: the bundled compose file passes
+`.env` to the container with `env_file`. When `FORWARDED_ALLOW_IPS` is not set, uvicorn's
+default `127.0.0.1,::1` applies; an empty value means no proxy is trusted. When
+`COOKIE_SECURE` is not set, the field on the Settings page is not locked and its saved
+value applies.
 
 ### Behind a reverse proxy
 
@@ -528,9 +535,10 @@ environment the containers were created with, so a changed or removed variable h
 - **SQLite:** on the first start, the service keeps using `data/auth.db`. It marks the
   database with an installation id and writes `data/database.json`. Nothing else changes.
 - **`DATABASE_URL`:** keeps working as before, and the Settings page shows the connection
-  locked. To manage the connection on the Settings page instead, remove `DATABASE_URL` and run
-  `docker compose up -d` while the service cannot be reached from other machines: setup opens,
-  and when you enter the same database it finds the existing installation and leads to sign-in.
+  locked. To manage the connection on the Settings page instead, remove `DATABASE_URL`, stop the
+  service (`docker compose stop auth-service`), and open setup in the one-off container of "First
+  Run", step 2, which only the private network reaches: when you enter the same database it
+  finds the existing installation and leads to sign-in. Then stop it and run `docker compose up -d`.
 - **Data directory:** the service must be able to write to `data/`, also when `DATABASE_URL` is
   set: each process registers itself there, so that changing the database can make sure no
   other process still uses the old one. A process that cannot write there does not start. The

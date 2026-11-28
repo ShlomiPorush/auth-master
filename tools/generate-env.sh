@@ -78,4 +78,4 @@ if ! { [ -f "$out" ] && [ ! -L "$out" ] && [ "$out" -ef "$tmp" ]; }; then
 fi
 
 printf 'Created %s with new random values for: %s\n' "$out" "$generated"
-printf 'Add optional settings from .env.example if you need them, then run: docker compose up -d\n'
+printf 'Add VERSION, DOMAIN and FORWARDED_ALLOW_IPS from .env.example, then follow "First Run" in README.md.\n'

@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-11-28
+
+Update by hand: `docker-compose.yml` changed and must be copied to the host. Follow "Update by
+hand" in `docs/deploy.md`, the steps for a changed `docker-compose.yml`: move any secret or
+setting kept as a shell or stack variable into `.env`, stop the old stack with the old file, copy
+the new file, add `VERSION`, `DOMAIN` and `FORWARDED_ALLOW_IPS` to `.env` as `.env.example`
+shows, and start it. Later releases can roll out without downtime.
+
+### Added
+
+- **Zero-downtime updates** with docker rollout: each image carries the labels
+  `auth-master.compose-sha256` and `auth-master.rollout-from`, which say whether a release can
+  run beside the running one. `docs/deploy.md` describes what the host's Compose file and `.env`
+  need, what happens while two containers run, and how to update by hand.
+- `docker/rollout.txt` declares what an older release cannot run beside: the start-up schema
+  code (a test checks its fingerprint) and other changes by name. `auth-master.rollout-from` is
+  derived from it and the release tags. This release has no earlier release to roll out from and
+  is updated by hand.
+- The old container drains before a rollout stops it: the image's
+  `docker-rollout.pre-stop-hook` label makes its health check fail, so the reverse proxy stops
+  routing to it first.
+
+### Changed
+
+- **`docker-compose.yml` is now the host's file**, to copy as it is: it runs the service behind
+  Traefik on the external `traefik` network at `https://<DOMAIN>`, publishes no port, has no
+  health check of its own (the image's applies), gives the service 30 seconds to stop, and runs
+  `ghcr.io/shlomiporush/auth-master:${VERSION}`. `.env` needs `VERSION`, `DOMAIN` and
+  `FORWARDED_ALLOW_IPS`. It no longer passes `COOKIE_SECURE` and `FORWARDED_ALLOW_IPS` as
+  stack variables; set them in `.env`. First-time setup runs in a one-off container on the project's
+  private network only, reached through an SSH tunnel (README, "First Run").
+- The image's health check runs every 10 seconds instead of 30, and fails while `/tmp/drain`
+  exists. A Compose `healthcheck` on the service replaces it and with it the drain.
+- A version tag publishes its image only after every check of the Tests workflow passed, and
+  never pushes a version that GHCR already has, so `X.Y.Z` always names the same image. An empty
+  CHANGELOG section now stops the release before anything is pushed, and a tag that is not
+  `vX.Y.Z` with plain numbers is refused. `latest` moves only to the highest version, so a
+  release of an older line no longer moves it back.
+
+### Fixed
+
+- On PostgreSQL, a starting service no longer takes table locks for columns and indexes that
+  already exist. A second instance that started while the first one ran a long Usage report or
+  while a VACUUM ran could make `/validate` wait until the report or the VACUUM ended.
+- On SQLite, the expired-token cleanup no longer deletes a token whose expiry was extended after
+  the cleanup read it.
+
 ## [2.5.0] - 2026-11-16
 
 ### Added
@@ -780,7 +827,8 @@ Initial release. Self-hosted token authentication and authorization service with
 admin dashboard, TOTP-protected sessions, scoped API keys, authorization zones and a
 token validation endpoint.
 
-[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.2.0...v2.3.0
