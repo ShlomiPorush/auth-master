@@ -58,11 +58,6 @@ def resolved(tmp_path_factory: pytest.TempPathFactory) -> dict:
     return config
 
 
-def labels(service: dict) -> dict[str, str]:
-    raw = service.get("labels", {})
-    return dict(raw) if isinstance(raw, dict) else dict(item.split("=", 1) for item in raw)
-
-
 def test_the_project_is_named_after_its_key(resolved):
     assert resolved["name"] == "auth-master"
 
@@ -86,7 +81,7 @@ def test_the_image_health_check_and_drain_apply(resolved):
 
 def test_traefik_routes_the_domain(resolved):
     service = resolved["services"]["auth-service"]
-    assert labels(service) == {
+    assert service["labels"] == {
         "traefik.enable": "true",
         "traefik.docker.network": "traefik",
         "traefik.http.services.auth-master.loadbalancer.server.port": "8080",

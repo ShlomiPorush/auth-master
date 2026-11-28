@@ -102,7 +102,7 @@ copy it as it is:
 2. In that directory, create `.env` with new random secrets: `sh tools/generate-env.sh`. It never
    replaces an existing `.env`.
 3. Add the deployment lines that `.env.example` shows: `VERSION` (the release to run), `DOMAIN` (the
-   host name Traefik routes) and `FORWARDED_ALLOW_IPS` (the subnet of the `traefik` network).
+   host name Traefik routes) and `FORWARDED_ALLOW_IPS` (the fixed address of the Traefik container).
 4. For a new installation, follow "First Run" in the README, which completes setup before Traefik
    routes the service. For an existing one, follow [Update by hand](#update-by-hand).
 
@@ -229,8 +229,10 @@ then leave the old containers running:
 
 1. Move every setting that you set as a shell or stack variable (in a tool such as Portainer)
    instead of in `.env` into `.env`: the file reads the secrets and settings from `.env` only.
-2. Pull the new image, then stop the old stack with the old file: `docker compose down`. It keeps
-   `./data`; admins sign in again afterwards, because sessions are in the bundled Redis.
+2. Pull the new image, then stop the old stack with the old file, the way it was started: the
+   same `-p`, `COMPOSE_PROJECT_NAME` or stack manager, for example `docker compose down`. It keeps
+   `./data`; admins sign in again afterwards, because sessions are in the bundled Redis. Check that
+   `docker ps` shows no container of the old stack.
 3. Copy the release's `docker-compose.yml` over the host's copy, add the new lines of
    `.env.example` to `.env`, and set `VERSION` to the new release.
 4. Start it: `docker compose up -d --wait --wait-timeout 300`.

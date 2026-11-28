@@ -32,14 +32,16 @@ The bundled `docker-compose.yml` runs the service behind Traefik on the external
 2. Complete setup before Traefik routes the service. The service starts with no accounts, and the first person who completes setup becomes the admin, so run setup in a one-off container that is only on the project's private network, with no published port, and print its address there:
 
    ```sh
-   docker compose up -d redis
-   (set -a; . ./.env; docker run -d --rm --name auth-master-setup --network auth-master_internal \
-     --env-file .env -e REDIS_DEFAULT_URL="redis://:${REDIS_PASSWORD}@redis:6379" \
-     -v "$PWD/data:/app/data" "ghcr.io/shlomiporush/auth-master:${VERSION}")
+   docker compose -f docker-compose.yml -f - run -d --rm --name auth-master-setup auth-service <<'EOF'
+   services:
+     auth-service:
+       networks: !override [internal]
+       labels: !reset {}
+   EOF
    docker inspect -f '{{(index .NetworkSettings.Networks "auth-master_internal").IPAddress}}' auth-master-setup
    ```
 
-   From your machine, open an SSH tunnel to that address on the server: `ssh -L 8080:<address>:8080 <server>`. On Docker Desktop, where container addresses cannot be reached, add `-p 127.0.0.1:8080:8080` to the `docker run` line instead.
+   In PowerShell, pipe the same four YAML lines into the command instead: `@'` on the line before them, `'@ | docker compose -f docker-compose.yml -f - run -d --rm --name auth-master-setup auth-service` after them. If you use override files, add each with `-f` before `-f -`. From your machine, open an SSH tunnel to the printed address on the server: `ssh -L 8080:<address>:8080 <server>`. On Docker Desktop, where container addresses cannot be reached, add `--publish 127.0.0.1:8080:8080` after `run` instead.
 3. Open `http://localhost:8080`. You are redirected to the setup wizard. Choose where the service keeps its data: the SQLite file (nothing else to set up) or a PostgreSQL server. See [Database connection](#database-connection)
 4. Create your admin account and set up MFA (TOTP). Then stop the one-off container, `docker stop auth-master-setup`, and start the stack: `docker compose up -d`
 5. Open `https://<DOMAIN>`, log in, and start managing tokens and zones. The time zone, log retention, the Secure cookie, the rate limit, and the database and Redis connections are on the Settings page.
