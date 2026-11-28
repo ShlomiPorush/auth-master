@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-11-28
+
+Update by hand: `docker-compose.yml` changed. Copy the new file to the host, add `VERSION`,
+`DOMAIN` and `FORWARDED_ALLOW_IPS` to `.env` as `.env.example` shows, then follow "Update by
+hand" in `docs/deploy.md`. Later releases can roll out without downtime.
+
 ### Added
 
 - **Zero-downtime updates** with docker rollout: each image carries the labels
@@ -23,9 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`docker-compose.yml` is now the host's file**, to copy as it is: it runs the service behind
+  Traefik on the external `traefik` network at `https://<DOMAIN>`, publishes no port, has no
+  health check of its own (the image's applies), gives the service 30 seconds to stop, and runs
+  `ghcr.io/shlomiporush/auth-master:${VERSION}`. `.env` needs `VERSION`, `DOMAIN` and
+  `FORWARDED_ALLOW_IPS`. It no longer passes `COOKIE_SECURE` and `FORWARDED_ALLOW_IPS` as
+  stack variables; set them in `.env`. First-time setup runs in a one-off container on the host's
+  loopback address (README, "First Run").
 - The image's health check runs every 10 seconds instead of 30, and fails while `/tmp/drain`
   exists. A Compose `healthcheck` on the service replaces it and with it the drain.
-
 - A version tag publishes its image only after every check of the Tests workflow passed, and
   never pushes a version that GHCR already has, so `X.Y.Z` always names the same image. An empty
   CHANGELOG section now stops the release before anything is pushed, and a tag that is not
@@ -813,7 +825,8 @@ Initial release. Self-hosted token authentication and authorization service with
 admin dashboard, TOTP-protected sessions, scoped API keys, authorization zones and a
 token validation endpoint.
 
-[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.2.0...v2.3.0
