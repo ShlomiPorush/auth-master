@@ -95,12 +95,25 @@ GET /validate?token=tok_abc123...&area=orders&level=read
 
 The same check, with the token in the URL. Reverse proxies, load balancers and HTTP clients often record URLs in their own logs, so the token can end up there. The service hides the query string of `/validate` in its own request log (the container output) at the default log level. uvicorn's `trace` log level still prints it.
 
-**Response:**
+**Response when the token has the permission:**
 ```json
 {
-  "result": true
+  "result": true,
+  "tokenId": "3f2b8c1e-7a4d-4b0e-9c6a-2d5e8f1a7b90",
+  "tokenName": "orders-service"
 }
 ```
+
+`tokenId` is the token's ID, the same as in `GET /tokens`. `tokenName` is its name at the time of the check, so it changes when the token is renamed. Whoever presents the token can read its name: do not put anything in a token's name that its holder must not see.
+
+**Response when the check is denied** (unknown, disabled or expired token, no matching grant, or an unknown `level`):
+```json
+{
+  "result": false
+}
+```
+
+A denied check always answers `200` with exactly this body. Other errors keep their own status codes, as described below and in "Error Responses".
 
 **Permission Levels:** `read`, `write`, `delete`, `all`
 

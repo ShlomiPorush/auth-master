@@ -105,6 +105,7 @@ class Env:
     def __init__(self, app, db, redis, client, auth):
         self.app, self.db, self.redis, self.client, self.auth = app, db, redis, client, auth
         self.token_id = None
+        self.token_name = None
         self.raw = None
 
 
@@ -148,7 +149,7 @@ async def _env():
             json={"name": f"race-{secrets.token_hex(6)}", "grants": [{"area": "orders", "level": "read"}]},
         )
         assert resp.status_code == 201, resp.text
-        e.token_id, e.raw = resp.json()["id"], resp.json()["token"]
+        e.token_id, e.token_name, e.raw = resp.json()["id"], resp.json()["name"], resp.json()["token"]
         yield e
     finally:
         app.state.db = db
@@ -262,5 +263,24 @@ def test_control_unchanged_token_keeps_validating():
         async with _env() as e:
             for method in ("GET", "POST", "GET"):
                 assert await _validate(e, method) is True
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_allowed_answer_names_the_token_as_it_is_now(method):
+    async def answer(e: Env):
+        payload = {"token": e.raw, "area": "orders", "level": "read"}
+        if method == "GET":
+            return (await e.client.get("/validate", params=payload)).json()
+        return (await e.client.post("/validate", json=payload)).json()
+
+    async def run():
+        async with _env() as e:
+            assert await answer(e) == {"result": True, "tokenId": e.token_id, "tokenName": e.token_name}
+            renamed = f"renamed-{secrets.token_hex(6)}"
+            resp = await e.client.patch(f"/tokens/{e.token_id}", headers=e.auth, json={"name": renamed})
+            assert resp.status_code == 200, resp.text
+            assert await answer(e) == {"result": True, "tokenId": e.token_id, "tokenName": renamed}
 
     asyncio.run(run())

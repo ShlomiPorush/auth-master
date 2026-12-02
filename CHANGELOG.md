@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/validate` (POST and GET) names the token when the check is allowed: the answer is
+  `{"result": true, "tokenId": "...", "tokenName": "..."}`, so a calling service can record which
+  token made a request. A denied check still answers exactly `{"result": false}`. Whoever presents
+  a token can read its name, so a token's name should hold nothing its holder must not see.
+
 ## [2.6.0] - 2026-11-28
 
 Update by hand: `docker-compose.yml` changed and must be copied to the host. Follow "Update by

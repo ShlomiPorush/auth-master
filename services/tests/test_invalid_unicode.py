@@ -221,5 +221,5 @@ def test_validate_grants_non_ascii_token_and_area(client):
     body = {"token": token, "area": "הזמנות", "level": "read"}
     r = client.post("/validate", content=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=JSON)
     assert r.status_code == 200
-    assert r.json() == {"result": True}
+    assert r.json()["result"] is True
     assert client.portal.call(_access_log_count, client.db) == 1
