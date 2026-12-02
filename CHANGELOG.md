@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-03
+
 ### Added
 
 - `/validate` (POST and GET) names the token when the check is allowed: the answer is
@@ -834,7 +836,8 @@ Initial release. Self-hosted token authentication and authorization service with
 admin dashboard, TOTP-protected sessions, scoped API keys, authorization zones and a
 token validation endpoint.
 
-[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.3.0...v2.4.0
