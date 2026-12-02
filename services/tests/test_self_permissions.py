@@ -262,7 +262,7 @@ def test_validate_budget_limits_lookup(client, monkeypatch):
     tok = secrets.token_urlsafe(24)
     _run(client, _insert_token, tok, [{"area": "orders", "level": "read"}])
     monkeypatch.setattr(rate_limit, "_limits", rate_limit.Limits(0, 1, 60_000))
-    assert client.post("/validate", json={"token": tok, "area": "orders", "level": "read"}).json() == {"result": True}
+    assert client.post("/validate", json={"token": tok, "area": "orders", "level": "read"}).json()["result"] is True
     assert _grants(client, tok).status_code == 429
 
 
@@ -298,23 +298,28 @@ def test_expiry_matches_token_list_format(client, monkeypatch):
 # ── /validate regression ───────────────────────────────────────
 
 
+def _validate(client, method, token, area="orders", level="read"):
+    params = {"token": token, "area": area, "level": level}
+    if method == "post":
+        return client.post("/validate", json=params)
+    return client.get("/validate", params=params)
+
+
 @pytest.mark.parametrize("method", ["post", "get"])
-def test_validate_unchanged(client, method):
+def test_validate_allows_and_names_the_token(client, method):
     tok = secrets.token_urlsafe(24)
     tid = _run(client, _insert_token, tok, [{"area": "orders", "level": "readwrite"}])
+    allowed = {"result": True, "tokenId": tid, "tokenName": f"tok-{tid[:8]}"}
 
     def call(area, level):
-        params = {"token": tok, "area": area, "level": level}
-        if method == "post":
-            return client.post("/validate", json=params).json()
-        return client.get("/validate", params=params).json()
+        return _validate(client, method, tok, area, level).json()
 
     assert call("billing", "read") == {"result": False}
     assert _run(client, _last_used, tid) is None
-    assert call("orders", "write") == {"result": True}
+    assert call("orders", "write") == allowed
     assert _run(client, _last_used, tid) is not None
     assert call("orders", "delete") == {"result": False}
-    assert call("orders", "read") == {"result": True}
+    assert call("orders", "read") == allowed
     logs = _run(client, _access_logs)
     assert [(r["area"], r["level"], bool(r["result"])) for r in logs] == [
         ("billing", "read", False),
@@ -324,11 +329,25 @@ def test_validate_unchanged(client, method):
     ]
 
 
-def test_validate_rejects_inactive_and_unknown(client):
-    tok = secrets.token_urlsafe(24)
-    _run(client, _insert_token, tok, [{"area": "orders", "level": "read"}], active=False)
-    for t in (tok, "no-such-token"):
-        assert client.post("/validate", json={"token": t, "area": "orders", "level": "read"}).json() == {"result": False}
+@pytest.mark.parametrize("method", ["post", "get"])
+def test_validate_denial_never_names_the_token(client, method):
+    g = [{"area": "orders", "level": "read"}]
+    granted, inactive, expired = (secrets.token_urlsafe(24) for _ in range(3))
+    _run(client, _insert_token, granted, g)
+    _run(client, _insert_token, inactive, g, active=False)
+    _run(client, _insert_token, expired, g, expires_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+    denials = [
+        _validate(client, method, "no-such-token"),
+        _validate(client, method, inactive),
+        _validate(client, method, expired),
+        _validate(client, method, granted, area="billing"),
+        _validate(client, method, granted, level="write"),
+        _validate(client, method, granted, level="admin"),
+    ]
+    for r in denials:
+        assert r.status_code == 200
+        assert r.json() == {"result": False}
+    assert len({r.content for r in denials}) == 1
 
 
 # ── GET /tokens/me ─────────────────────────────────────────────

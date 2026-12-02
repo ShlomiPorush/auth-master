@@ -195,7 +195,7 @@ def test_area_at_limit_is_validated_and_logged_in_full(client, method, area):
     token = _granted_token(client, area)
     r = _call(client, method, token, area)
     assert r.status_code == 200
-    assert r.json() == {"result": True}
+    assert r.json()["result"] is True
     assert client.portal.call(_logged_areas, client.db) == [area]
 
 
@@ -205,7 +205,7 @@ def test_longest_zone_name_with_surrounding_spaces_still_matches(client, method)
     token = _granted_token(client, zone)
     r = _call(client, method, token, f"  {zone}  ")
     assert r.status_code == 200
-    assert r.json() == {"result": True}
+    assert r.json()["result"] is True
 
 
 def test_repeated_get_area_uses_the_last_value(client):
@@ -215,5 +215,5 @@ def test_repeated_get_area_uses_the_last_value(client):
         params=[("token", token), ("area", "o" * (LIMIT + 100)), ("area", "orders"), ("level", "read")],
     )
     assert r.status_code == 200
-    assert r.json() == {"result": True}
+    assert r.json()["result"] is True
     assert client.portal.call(_logged_areas, client.db) == ["orders"]

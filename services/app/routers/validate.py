@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal, Union
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -50,6 +50,25 @@ class GrantsBody(BaseModel):
     token: str
 
 
+class ValidateAllowed(BaseModel):
+    result: Literal[True]
+    tokenId: str
+    tokenName: str
+
+
+class ValidateDenied(BaseModel):
+    result: Literal[False]
+
+
+_VALIDATE_RESPONSES = {
+    200: {
+        "model": Union[ValidateAllowed, ValidateDenied],
+        "description": "The check's outcome. An allowed check names the token; a denied check carries only the result.",
+    },
+    **_RATE_LIMITED,
+}
+
+
 _TOKEN_SELECT = "SELECT id, name, grants, expires_at, is_active FROM tokens WHERE token_hash = $1"
 
 
@@ -68,12 +87,12 @@ def _is_active(rec: Any) -> bool:
     return bool(rec["is_active"]) and not is_expired(rec["expires_at"])
 
 
-@router.post("/validate", responses=_RATE_LIMITED)
+@router.post("/validate", responses=_VALIDATE_RESPONSES)
 async def validate_token(request: Request, body: ValidateBody):
     return await _validate_token_values(request, body.token, body.area, body.level)
 
 
-@router.get("/validate", responses=_RATE_LIMITED)
+@router.get("/validate", responses=_VALIDATE_RESPONSES)
 async def validate_token_get(
     request: Request,
     token: str = Query(...),
@@ -127,7 +146,12 @@ async def _validate_token_values(request: Request, token: str, area: str, level:
 
     await log_access(db, row.get("id"), row.get("name"), area, level, ok, ip)
 
-    return JSONResponse(content={"result": ok}, media_type="application/json")
+    if not ok:
+        return JSONResponse(content={"result": False}, media_type="application/json")
+    return JSONResponse(
+        content={"result": True, "tokenId": row["id"], "tokenName": row["name"]},
+        media_type="application/json",
+    )
 
 
 @router.post("/validate/grants", responses=_RATE_LIMITED)
