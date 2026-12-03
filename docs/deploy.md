@@ -27,32 +27,26 @@ the Tests workflow first, and pushes the image only when all of them pass.
 
 ## Image labels
 
-Each image carries two labels that say whether it can replace the running release with a rollout:
+Each image carries the label `auth-master.rollout-from`: the oldest running release that this image
+may run beside. It says whether the image can replace the running release with a rollout.
 
-| Label | Value |
-|---|---|
-| `auth-master.compose-sha256` | The sha256 of `docker-compose.yml` in the repository at that release. |
-| `auth-master.rollout-from` | The oldest running release that this image may run beside. |
+A newer release can roll out only when the running release is not older than its
+`auth-master.rollout-from`. Going back to an older release is always an update by hand: the running
+release may have changed data that the older one cannot use. Otherwise, update it by hand (see
+[Update by hand](#update-by-hand)). docker rollout does not read this label: compare it before a
+rollout, or let a deployment tool do it. When a release changes the tracked `docker-compose.yml`,
+its entry in `CHANGELOG.md` says so: copy the new file to the host as part of the update by hand.
 
-A newer release can roll out only when its `auth-master.compose-sha256` equals the running image's,
-and the running release is not older than its `auth-master.rollout-from`. Going back to an older
-release is always an update by hand: the running release may have changed data that the older one
-cannot use. Otherwise, update it by hand (see
-[Update by hand](#update-by-hand)). docker rollout does not read these labels: compare them before a
-rollout, or let a deployment tool do it. A changed hash means the release changed the tracked
-`docker-compose.yml`: copy the new file to the host as part of the update by hand.
-
-To compare them, in the directory with `docker-compose.yml`:
+To compare, in the directory with `docker-compose.yml`:
 
 ```bash
 NEW=X.Y.Z
-LABELS='{{index .Config.Labels "auth-master.compose-sha256"}} {{index .Config.Labels "auth-master.rollout-from"}}'
-docker inspect --format "running: $LABELS" $(docker compose ps -q auth-service)
+docker inspect --format 'running: {{.Config.Image}}' $(docker compose ps -q auth-service)
 docker pull "ghcr.io/shlomiporush/auth-master:$NEW" &&
-  docker image inspect --format "new: $LABELS" "ghcr.io/shlomiporush/auth-master:$NEW"
+  docker image inspect --format 'new: {{index .Config.Labels "auth-master.rollout-from"}}' "ghcr.io/shlomiporush/auth-master:$NEW"
 ```
 
-Releases published before these labels existed have none, and they do not drain before they stop.
+Releases published before this label existed have none, and they do not drain before they stop.
 The first release with `docker/rollout.txt` therefore has its own version as `auth-master.rollout-from`
 and is updated by hand; later releases can roll out from it.
 
