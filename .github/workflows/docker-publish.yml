@@ -56,12 +56,6 @@ jobs:
           value=$(bash .github/rollout-from.sh "$VERSION")
           echo "value=$value" >> "$GITHUB_OUTPUT"
 
-      - name: Hash docker-compose.yml
-        id: compose
-        run: |
-          sum=$(sha256sum docker-compose.yml)
-          echo "sha256=${sum%% *}" >> "$GITHUB_OUTPUT"
-
       # latest moves only to the highest version tag, so a release of an older line, or a run
       # that finishes after a newer release, leaves it where it is.
       - name: Is this the newest release
@@ -114,7 +108,6 @@ jobs:
             type=semver,pattern={{version}}
           labels: |
             auth-master.rollout-from=${{ steps.rollout.outputs.value }}
-            auth-master.compose-sha256=${{ steps.compose.outputs.sha256 }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
