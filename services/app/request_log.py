@@ -7,6 +7,7 @@ filter on both loggers replaces the query of /validate with ``[redacted]``; the 
 itself is kept. This is not the database access log in ``app.logger``.
 """
 import logging
+from urllib.parse import unquote
 
 _REDACTED = "[redacted]"
 _LOGGERS = ("uvicorn.access", "uvicorn.error")
@@ -15,7 +16,7 @@ _LOGGERS = ("uvicorn.access", "uvicorn.error")
 def _redact(value: object) -> object:
     if isinstance(value, str):
         path, sep, _query = value.partition("?")
-        if sep and path.rstrip("/").endswith("/validate"):
+        if sep and unquote(path).rstrip("/").endswith("/validate"):
             return f"{path}?{_REDACTED}"
     return value
 
