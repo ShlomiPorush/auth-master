@@ -61,6 +61,8 @@ def _filtered_message(record: logging.LogRecord) -> str:
         ("GET", "/validate/?token=tok_secret", 307, "/validate/?[redacted]"),
         ("GET", "/validate//?token=tok_secret", 307, "/validate//?[redacted]"),
         ("GET", "/auth/validate?token=tok_secret", 200, "/auth/validate?[redacted]"),
+        ("GET", "/%76alidate?token=tok_secret", 200, "/%76alidate?[redacted]"),
+        ("GET", "/validate%2F?token=tok_secret", 307, "/validate%2F?[redacted]"),
     ],
 )
 def test_validate_query_is_redacted(method, path, status, expected):
@@ -186,7 +188,7 @@ _WEBSOCKET_HEADERS = {
 def test_server_output_never_contains_the_validate_token(entrypoint):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         log_path = Path(tmp) / "server.log"
-        tokens = [f"tok_{secrets.token_hex(24)}" for _ in range(4)]
+        tokens = [f"tok_{secrets.token_hex(24)}" for _ in range(7)]
         with open(log_path, "wb") as log:
             proc = subprocess.Popen(
                 _ENTRYPOINTS[entrypoint],
@@ -203,6 +205,9 @@ def test_server_output_never_contains_the_validate_token(entrypoint):
                 assert _request(port, "GET", f"/validate//?token={tokens[2]}{query}") == 307
                 ws_headers = {**_WEBSOCKET_HEADERS, "Sec-WebSocket-Key": base64.b64encode(secrets.token_bytes(16)).decode()}
                 assert _request(port, "GET", f"/validate?token={tokens[3]}{query}", headers=ws_headers) == 403
+                assert _request(port, "GET", f"/%76alidate?token={tokens[4]}{query}") == 200
+                assert _request(port, "GET", f"/validate%2F?token={tokens[5]}{query}") == 307
+                assert _request(port, "GET", f"/%76alidate?token={tokens[6]}{query}", headers=ws_headers) == 403
                 body = {"token": f"tok_{secrets.token_hex(24)}", "area": "orders", "level": "read"}
                 assert _request(port, "POST", "/validate", body) == 200
             finally:
