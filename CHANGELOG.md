@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-27
+
+### Changed
+
+- Updated `fastapi` from 0.162.0 to 0.165.1, `uvicorn` from 0.54.0 to 0.55.0, `redis` from 8.1.0
+  to 8.2.0, `bcrypt` from 5.0.0 to 5.1.0, `pyotp` from 2.10.0 to 2.12.4 and `pydantic-settings`
+  from 2.16.2 to 2.16.4.
+- The request log in the container output shows each path without decoding it, as `uvicorn` 0.55
+  logs it. The query string of `/validate` is still shown as `[redacted]`, also when the path is
+  percent-encoded.
+
 ### Removed
 
 - Images no longer carry the `auth-master.compose-sha256` label.
@@ -840,7 +851,8 @@ Initial release. Self-hosted token authentication and authorization service with
 admin dashboard, TOTP-protected sessions, scoped API keys, authorization zones and a
 token validation endpoint.
 
-[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/ShlomiPorush/auth-master/compare/v2.7.1...HEAD
+[2.7.1]: https://github.com/ShlomiPorush/auth-master/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/ShlomiPorush/auth-master/compare/v2.4.0...v2.5.0
